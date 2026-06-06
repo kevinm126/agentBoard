@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>agentBoard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; }
+    .col { min-height: 70vh; }
+    .col.drop-hover { outline: 2px dashed #a8a29e; outline-offset: -4px; }
+    .card { transition: border-color 120ms ease, transform 80ms ease; }
+    .card:hover { border-color: #57534e; transform: translateY(-1px); }
+    .card.dragging { opacity: 0.5; }
+    .modal-bg { backdrop-filter: blur(4px); }
+    .pill { display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 11px; }
+    .tab { padding: 4px 10px; border-radius: 4px; font-size: 12px; cursor: pointer; transition: background 120ms ease; }
+    .tab:hover { background: #e7e5e4; }
+    .tab.active { background: #1c1917; color: white; }
+    .tab.active:hover { background: #292524; }
+    .empty-hint { font-size: 14px; color: #78716c; }
+    .pri-pill { display: inline-block; padding: 1px 5px; border-radius: 3px; font-size: 10px; font-weight: 600; letter-spacing: 0.02em; }
+    .pri-0 { background: #fee2e2; color: #991b1b; }
+    .pri-1 { background: #fed7aa; color: #9a3412; }
+    .pri-2 { background: #e7e5e4; color: #57534e; }
+    .pri-3 { background: #f5f5f4; color: #a8a29e; }
+    .card-details { margin-top: 6px; }
+    .card-details > summary { cursor: pointer; font-size: 11px; color: #78716c; user-select: none; padding: 2px 0; outline: none; list-style: none; }
+    .card-details > summary::-webkit-details-marker { display: none; }
+    .card-details > summary::before { content: "▸ "; display: inline-block; transition: transform 120ms ease; }
+    .card-details[open] > summary::before { transform: rotate(90deg); }
+    .card-details > summary:hover { color: #292524; }
+    .card-details-body { font-size: 11px; color: #44403c; background: #fafaf9; border: 1px solid #e7e5e4; border-radius: 3px; padding: 6px 8px; margin-top: 4px; max-height: 280px; overflow-y: auto; white-space: pre-wrap; font-family: -apple-system, BlinkMacSystemFont, "SF Mono", Menlo, monospace; line-height: 1.45; }
+  </style>
+</head>
+<body class="bg-stone-100 text-stone-900">
+  <header class="px-4 sm:px-6 py-3 border-b border-stone-200 bg-white flex flex-wrap items-center gap-x-4 gap-y-2">
+    <div class="flex items-center gap-3">
+      <h1 class="text-lg font-semibold tracking-tight">agentBoard</h1>
+      <span class="text-xs text-stone-400" id="counts"></span>
+    </div>
+    <nav class="flex items-center gap-2 order-3 sm:order-none w-full sm:w-auto">
+      <span class="tab" data-view="all" onclick="setView('all')">All</span>
+      <span class="tab" data-view="active" onclick="setView('active')">Active</span>
+      <span class="tab" data-view="done" onclick="setView('done')">Done</span>
+    </nav>
+    <div class="flex items-center gap-3 ml-auto">
+      <button onclick="openCreate()" class="text-xs px-2 py-1 bg-stone-900 text-white rounded hover:bg-stone-700">+ New</button>
+      <button onclick="openDoc('Workflow', 'claude/WORKFLOW.md', '/api/workflow')" class="text-xs px-2 py-1 border border-stone-300 rounded hover:bg-stone-100" title="View this project's agentBoard workflow conventions">Workflow</button>
+      <button onclick="load()" class="text-xs px-2 py-1 border border-stone-300 rounded hover:bg-stone-100">Refresh</button>
+      <span class="text-xs text-stone-400 whitespace-nowrap hidden sm:inline" id="status"></span>
+    </div>
+  </header>
+  <div id="hint" class="hidden px-4 sm:px-6 py-2 text-sm text-stone-600 bg-amber-50 border-b border-amber-100">
+    No tickets yet — click <b>+ New</b>, or run <code class="bg-stone-200 px-1 rounded">/agentboard-capture &lt;text&gt;</code> in any Claude Code session.
+  </div>
+  <main id="board" class="flex gap-3 p-4 overflow-x-auto"></main>
+
+  <div id="modal" class="hidden fixed inset-0 bg-black/40 modal-bg z-50 flex items-center justify-center p-4" onclick="if(event.target.id==='modal')closeModal()">
+    <div class="bg-white max-w-3xl w-full max-h-[90vh] overflow-y-auto rounded-lg shadow-xl p-6">
+      <div id="modal-content"></div>
+    </div>
+  </div>
+
+  <div id="create-modal" class="hidden fixed inset-0 bg-black/40 modal-bg z-50 flex items-center justify-center p-4" onclick="if(event.target.id==='create-modal')closeCreate()">
+    <div class="bg-white max-w-md w-full rounded-lg shadow-xl p-6">
+      <div id="create-content"></div>
+    </div>
+  </div>
+
+  <div id="doc-modal" class="hidden fixed inset-0 bg-black/40 modal-bg z-50 flex items-center justify-center p-4" onclick="if(event.target.id==='doc-modal')closeDoc()">
+    <div class="bg-white max-w-4xl w-full max-h-[90vh] overflow-y-auto rounded-lg shadow-xl">
+      <div class="sticky top-0 bg-white border-b border-stone-200 px-6 py-3 flex items-center justify-between">
+        <div>
+          <h2 class="text-lg font-semibold" id="doc-title">Loading…</h2>
+          <div class="text-xs text-stone-500 mt-0.5" id="doc-source"></div>
+        </div>
+        <button onclick="closeDoc()" class="text-stone-400 hover:text-stone-700 text-2xl leading-none">&times;</button>
+      </div>
+      <pre id="doc-content" class="text-sm whitespace-pre-wrap font-sans leading-relaxed p-6 text-stone-800">Loading…</pre>
+    </div>
+  </div>
+
+  <script>
+    // Column colors are assigned by index from this palette — states are
+    // user-configured, so we can't hardcode a color per state name.
+    const PALETTE = [
+      "bg-amber-50 border-amber-200",
+      "bg-sky-50 border-sky-200",
+      "bg-violet-50 border-violet-200",
+      "bg-emerald-50 border-emerald-200",
+      "bg-rose-50 border-rose-200",
+      "bg-teal-50 border-teal-200",
+      "bg-orange-50 border-orange-200",
+    ];
+
+    let CONFIG = null;          // { states, terminal_states, default_state, default_labels, ticket_prefix }
+    let COLUMNS = [];           // [{ key, label, classes }]
+    let STATE_LABEL = {};
+    let TERMINAL_STATES = new Set();
+    let currentView = "all";
+    let draggingId = null;
+
+    function escapeHTML(s) {
+      return String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+    }
+
+    function humanize(s) {
+      return String(s).replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+    }
+
+    function priorityLabel(p) {
+      const n = (p === 0 || p === 1 || p === 2 || p === 3) ? p : 2;
+      return `P${n}`;
+    }
+
+    function renderLabels(labels) {
+      if (!labels) return "";
+      return labels.split(",").map((l) => l.trim()).filter(Boolean).map((l) =>
+        `<span class="pill bg-stone-200 text-stone-700">${escapeHTML(l)}</span>`
+      ).join(" ");
+    }
+
+    function renderCard(t) {
+      const meta = [t.type, t.effort].filter(Boolean).map(escapeHTML).join(" · ");
+      const pri = (t.priority === 0 || t.priority === 1 || t.priority === 2 || t.priority === 3) ? t.priority : 2;
+      const body = (t.body || "").trim();
+      return `
+        <article class="card p-2 rounded border border-stone-200 bg-white text-sm cursor-pointer" draggable="true"
+                 ondragstart="onDragStart(event,'${t.id}')" ondragend="onDragEnd(event)"
+                 onclick="if(!event.target.closest('details'))openModal('${t.id}')">
+          <div class="flex items-center gap-1 mb-1">
+            <span class="pri-pill pri-${pri}">${priorityLabel(pri)}</span>
+          </div>
+          <div class="font-medium text-stone-900">${escapeHTML(t.id)} · ${escapeHTML(t.title)}</div>
+          ${meta ? `<div class="text-xs text-stone-500 mt-1">${meta}</div>` : ""}
+          ${t.labels ? `<div class="mt-1 flex flex-wrap gap-1">${renderLabels(t.labels)}</div>` : ""}
+          ${t.branch ? `<div class="text-xs text-blue-700 mt-1 font-mono truncate">${escapeHTML(t.branch)}</div>` : ""}
+          ${body ? `<details class="card-details" onclick="event.stopPropagation()"><summary>Details</summary><div class="card-details-body">${escapeHTML(body)}</div></details>` : ""}
+        </article>
+      `;
+    }
+
+    // ─── Drag and drop ──────────────────────────────────────────────
+    function onDragStart(e, id) {
+      draggingId = id;
+      e.dataTransfer.setData("text/plain", id);
+      e.dataTransfer.effectAllowed = "move";
+      e.currentTarget.classList.add("dragging");
+    }
+    function onDragEnd(e) {
+      e.currentTarget.classList.remove("dragging");
+      draggingId = null;
+      document.querySelectorAll(".drop-hover").forEach((el) => el.classList.remove("drop-hover"));
+    }
+    function onDragOver(e) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      const col = e.currentTarget.closest(".col");
+      if (col) col.classList.add("drop-hover");
+    }
+    function onDragLeave(e) {
+      const col = e.currentTarget.closest(".col");
+      if (col && !col.contains(e.relatedTarget)) col.classList.remove("drop-hover");
+    }
+    async function onDrop(e, state) {
+      e.preventDefault();
+      const id = e.dataTransfer.getData("text/plain") || draggingId;
+      document.querySelectorAll(".drop-hover").forEach((el) => el.classList.remove("drop-hover"));
+      if (!id) return;
+      await moveTicket(id, state);
+    }
+    async function moveTicket(id, state) {
+      try {
+        const res = await fetch(`/api/tickets/${id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ state }),
+        });
+        if (!res.ok) throw new Error("move failed: " + res.status);
+        await load();
+      } catch (e) {
+        document.getElementById("status").textContent = "error: " + e.message;
+      }
+    }
+
+    // ─── Views ──────────────────────────────────────────────────────
+    function setView(view) {
+      currentView = view;
+      document.querySelectorAll(".tab").forEach((el) => {
+        el.classList.toggle("active", el.dataset.view === view);
+      });
+      load();
+    }
+    function ticketMatchesView(t) {
+      if (currentView === "all") return true;
+      if (currentView === "done") return TERMINAL_STATES.has(t.state);
+      if (currentView === "active") return !TERMINAL_STATES.has(t.state);
+      return true;
+    }
+
+    async function initConfig() {
+      CONFIG = await fetch("/api/config").then((r) => {
+        if (!r.ok) throw new Error("api error " + r.status);
+        return r.json();
+      });
+      COLUMNS = CONFIG.states.map((k, i) => ({ key: k, label: humanize(k), classes: PALETTE[i % PALETTE.length] }));
+      STATE_LABEL = Object.fromEntries(COLUMNS.map((c) => [c.key, c.label]));
+      TERMINAL_STATES = new Set(CONFIG.terminal_states);
+    }
+
+    async function load() {
+      try {
+        const tickets = await fetch("/api/tickets").then((r) => {
+          if (!r.ok) throw new Error("api error " + r.status);
+          return r.json();
+        });
+        const filtered = tickets.filter(ticketMatchesView);
+        const known = new Set(COLUMNS.map((c) => c.key));
+        const byState = Object.fromEntries(COLUMNS.map((c) => [c.key, []]));
+        const others = [];
+        for (const t of filtered) {
+          if (known.has(t.state)) byState[t.state].push(t);
+          else others.push(t);
+        }
+        const cols = COLUMNS.map((c) => ({ ...c, items: byState[c.key] }));
+        // Orphaned states (not in config.states) land in a read-only "Other" column
+        // so nothing silently disappears when a user edits their state set.
+        if (others.length) cols.push({ key: "__other", label: "Other", classes: "bg-stone-100 border-stone-300", items: others, readonly: true });
+
+        const board = document.getElementById("board");
+        board.innerHTML = cols.map((c) => {
+          const dnd = c.readonly ? "" : `ondragover="onDragOver(event)" ondragleave="onDragLeave(event)" ondrop="onDrop(event,'${c.key}')"`;
+          return `
+            <section class="col w-72 shrink-0 rounded-lg border ${c.classes}" ${dnd}>
+              <header class="px-3 py-2 border-b border-stone-200 text-sm font-medium flex items-center justify-between">
+                <span>${escapeHTML(c.label)}</span>
+                <span class="text-stone-400 text-xs">${c.items.length}</span>
+              </header>
+              <div class="p-2 space-y-2" ${dnd}>
+                ${c.items.map(renderCard).join("")}
+              </div>
+            </section>
+          `;
+        }).join("");
+
+        document.getElementById("counts").textContent =
+          `${filtered.length}/${tickets.length} ticket${tickets.length === 1 ? "" : "s"}`;
+        document.getElementById("status").textContent = `loaded ${new Date().toLocaleTimeString()}`;
+        document.getElementById("hint").classList.toggle("hidden", tickets.length > 0);
+      } catch (e) {
+        document.getElementById("status").textContent = "error: " + e.message;
+      }
+    }
+
+    // ─── Ticket modal ───────────────────────────────────────────────
+    async function openModal(id) {
+      const t = await fetch(`/api/tickets/${id}`).then((r) => r.json());
+      const pri = (t.priority === 0 || t.priority === 1 || t.priority === 2 || t.priority === 3) ? t.priority : 2;
+      document.getElementById("modal-content").innerHTML = `
+        <div class="flex items-start justify-between mb-3">
+          <div>
+            <div class="text-xs text-stone-500 font-mono">${escapeHTML(t.id)}</div>
+            <h2 class="text-xl font-semibold mt-1">${escapeHTML(t.title)}</h2>
+          </div>
+          <button onclick="closeModal()" class="text-stone-400 hover:text-stone-700 text-2xl leading-none">&times;</button>
+        </div>
+        <div class="flex flex-wrap gap-2 text-xs mb-4 items-center">
+          <span class="pill bg-stone-200 text-stone-700">state: ${escapeHTML(STATE_LABEL[t.state] ?? t.state)}</span>
+          <span class="pri-pill pri-${pri}">${priorityLabel(pri)}</span>
+          ${t.type ? `<span class="pill bg-purple-100 text-purple-800">${escapeHTML(t.type)}</span>` : ""}
+          ${t.effort ? `<span class="pill bg-stone-100 text-stone-700">effort: ${escapeHTML(t.effort)}</span>` : ""}
+          ${renderLabels(t.labels)}
+        </div>
+        ${t.branch ? `<div class="text-xs mb-2"><span class="text-stone-500">branch:</span> <span class="font-mono">${escapeHTML(t.branch)}</span></div>` : ""}
+        ${t.pr_url ? `<div class="text-xs mb-2"><span class="text-stone-500">PR:</span> <a href="${escapeHTML(t.pr_url)}" target="_blank" class="text-blue-600 underline">${escapeHTML(t.pr_url)}</a></div>` : ""}
+        <pre class="text-sm bg-stone-50 border border-stone-200 rounded p-3 whitespace-pre-wrap font-sans leading-relaxed">${escapeHTML(t.body || "(empty)")}</pre>
+        ${t.retrospective ? `<div class="mt-4 p-3 bg-emerald-50 border border-emerald-200 rounded text-sm"><div class="text-xs font-medium text-emerald-800 mb-1">RETROSPECTIVE</div>${escapeHTML(t.retrospective)}</div>` : ""}
+        ${(t.comments && t.comments.length) ? `
+          <div class="mt-6">
+            <div class="text-xs font-medium text-stone-500 mb-2 uppercase tracking-wider">Comments (${t.comments.length})</div>
+            <div class="space-y-2">
+              ${t.comments.map((c) => `
+                <div class="text-sm p-2 border border-stone-200 rounded bg-stone-50">
+                  <div class="text-xs text-stone-400 mb-1">${new Date(c.created_at * 1000).toLocaleString()}</div>
+                  <pre class="whitespace-pre-wrap font-sans">${escapeHTML(c.body)}</pre>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        ` : ""}
+        <div class="text-xs text-stone-400 mt-6">
+          created ${new Date(t.created_at * 1000).toLocaleString()} · updated ${new Date(t.updated_at * 1000).toLocaleString()}
+        </div>
+      `;
+      document.getElementById("modal").classList.remove("hidden");
+    }
+    function closeModal() {
+      document.getElementById("modal").classList.add("hidden");
+    }
+
+    // ─── Create modal ───────────────────────────────────────────────
+    function openCreate() {
+      const stateOpts = CONFIG.states.map((s) =>
+        `<option value="${escapeHTML(s)}" ${s === CONFIG.default_state ? "selected" : ""}>${escapeHTML(humanize(s))}</option>`
+      ).join("");
+      const priOpts = [0, 1, 2, 3].map((p) => `<option value="${p}" ${p === 2 ? "selected" : ""}>P${p}</option>`).join("");
+      const hint = (CONFIG.default_labels || []).join(", ");
+      document.getElementById("create-content").innerHTML = `
+        <div class="flex items-start justify-between mb-4">
+          <h2 class="text-lg font-semibold">New ticket</h2>
+          <button onclick="closeCreate()" class="text-stone-400 hover:text-stone-700 text-2xl leading-none">&times;</button>
+        </div>
+        <label class="block text-xs font-medium text-stone-600 mb-1">Title</label>
+        <input id="c-title" class="w-full border border-stone-300 rounded px-2 py-1.5 text-sm mb-3" placeholder="Short summary" onkeydown="if(event.key==='Enter')submitCreate()">
+        <div class="flex gap-3 mb-3">
+          <div class="flex-1">
+            <label class="block text-xs font-medium text-stone-600 mb-1">State</label>
+            <select id="c-state" class="w-full border border-stone-300 rounded px-2 py-1.5 text-sm">${stateOpts}</select>
+          </div>
+          <div class="w-28">
+            <label class="block text-xs font-medium text-stone-600 mb-1">Priority</label>
+            <select id="c-priority" class="w-full border border-stone-300 rounded px-2 py-1.5 text-sm">${priOpts}</select>
+          </div>
+        </div>
+        <label class="block text-xs font-medium text-stone-600 mb-1">Labels</label>
+        <input id="c-labels" class="w-full border border-stone-300 rounded px-2 py-1.5 text-sm" placeholder="comma-separated${hint ? ` (e.g. ${escapeHTML(hint)})` : ""}">
+        <div id="c-error" class="text-xs text-red-600 mt-2 min-h-[1rem]"></div>
+        <div class="flex justify-end gap-2 mt-3">
+          <button onclick="closeCreate()" class="text-sm px-3 py-1.5 border border-stone-300 rounded hover:bg-stone-100">Cancel</button>
+          <button onclick="submitCreate()" class="text-sm px-3 py-1.5 bg-stone-900 text-white rounded hover:bg-stone-700">Create</button>
+        </div>
+      `;
+      document.getElementById("create-modal").classList.remove("hidden");
+      setTimeout(() => document.getElementById("c-title")?.focus(), 30);
+    }
+    function closeCreate() {
+      document.getElementById("create-modal").classList.add("hidden");
+    }
+    async function submitCreate() {
+      const title = document.getElementById("c-title").value.trim();
+      const errEl = document.getElementById("c-error");
+      if (!title) { errEl.textContent = "Title is required."; return; }
+      const payload = {
+        title,
+        state: document.getElementById("c-state").value,
+        priority: Number(document.getElementById("c-priority").value),
+      };
+      const labels = document.getElementById("c-labels").value.trim();
+      if (labels) payload.labels = labels;
+      try {
+        const res = await fetch("/api/tickets", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (!res.ok) throw new Error("create failed: " + res.status);
+        closeCreate();
+        await load();
+      } catch (e) {
+        errEl.textContent = e.message;
+      }
+    }
+
+    // ─── Workflow doc modal ─────────────────────────────────────────
+    const docCache = {};
+    async function openDoc(title, sourcePath, endpoint) {
+      const titleEl = document.getElementById("doc-title");
+      const sourceEl = document.getElementById("doc-source");
+      const contentEl = document.getElementById("doc-content");
+      titleEl.textContent = title;
+      sourceEl.innerHTML = `From <code>${escapeHTML(sourcePath)}</code> · served by <code>GET ${escapeHTML(endpoint)}</code>`;
+      contentEl.textContent = docCache[endpoint] ?? "Loading…";
+      document.getElementById("doc-modal").classList.remove("hidden");
+      if (!(endpoint in docCache)) {
+        try {
+          const res = await fetch(endpoint);
+          if (!res.ok) throw new Error("api error " + res.status);
+          docCache[endpoint] = await res.text();
+          contentEl.textContent = docCache[endpoint];
+        } catch (e) {
+          contentEl.textContent = `Failed to load ${title}: ${e.message}`;
+        }
+      }
+    }
+    function closeDoc() {
+      document.getElementById("doc-modal").classList.add("hidden");
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      const create = document.getElementById("create-modal");
+      const doc = document.getElementById("doc-modal");
+      if (!create.classList.contains("hidden")) closeCreate();
+      else if (!doc.classList.contains("hidden")) closeDoc();
+      else closeModal();
+    });
+
+    (async function init() {
+      try {
+        await initConfig();
+      } catch (e) {
+        document.getElementById("status").textContent = "config error: " + e.message;
+        return;
+      }
+      setView("all");
+      setInterval(load, 15000);
+    })();
+  </script>
+</body>
+</html>

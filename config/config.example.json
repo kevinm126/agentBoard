@@ -1,0 +1,11 @@
+{
+  "data_dir": "~/.agentboard",
+  "port": 7893,
+  "ticket_prefix": "TASK-",
+  "states": ["backlog", "todo", "in_progress", "done", "cancelled"],
+  "terminal_states": ["done", "cancelled"],
+  "default_state": "backlog",
+  "default_labels": ["bug", "feature", "chore", "docs", "refactor"],
+  "project_repo_path": "",
+  "workflow_path": ""
+}
