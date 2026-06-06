@@ -166,7 +166,9 @@ app.patch("/api/tickets/:id", async (c) => {
     return c.json({ error: "empty patch", code: "EMPTY_PATCH" }, 400);
   }
   const sets = fields.map((k) => `${k}=?`).join(", ");
-  const vals = fields.map((k) => (patch as Record<string, unknown>)[k] ?? null);
+  const vals = fields.map(
+    (k) => (patch as Record<string, string | number | null | undefined>)[k] ?? null,
+  );
   const result = db.run(`UPDATE tickets SET ${sets} WHERE id=?`, [...vals, id]);
   if (result.changes === 0) {
     return c.json({ error: "not found", code: "NOT_FOUND" }, 404);

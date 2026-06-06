@@ -19,3 +19,7 @@ server, so you and your coding agents share one board.
   is un-opinionated: it branches, commits, and runs checks, but enforces no PR gate.
 - **Scripts** — one-command `install.sh`, plus `start` / `init-db` / `backup` /
   `uninstall`.
+- **CLI** — `agentboard start | mcp | install | init-db | backup`, a single
+  entrypoint that's `bunx`-ready once published.
+- **CI** — GitHub Actions runs typecheck, MCP build, and shell-script lint on
+  every PR.

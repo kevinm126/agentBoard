@@ -128,6 +128,21 @@ edit it to encode your branch / commit / PR conventions, and agents will follow 
 ~1,000 lines total, no build step, one SQLite file. The server binds to
 `127.0.0.1` only — never reachable from the network.
 
+## CLI
+
+Once installed, the whole tool is under one command:
+
+```bash
+agentboard start      # run the board server
+agentboard mcp        # run the MCP server on stdio
+agentboard backup     # back up your data
+agentboard help
+```
+
+Until it's published to npm, run it from the repo with Bun (`bun cli.ts start`, or
+`bun run start`). Publishing — picking an npm name and running `npm publish` —
+unlocks `bunx agentboard …` with no clone; that's a deliberate separate step.
+
 ## Backups & uninstall
 
 ```bash
@@ -138,7 +153,7 @@ bun run backup            # → ~/backups/agentboard-YYYY-MM-DD.db
 ## Roadmap
 
 - Hosted / multi-user team mode (Postgres)
-- `bunx agentboard` install (no clone)
+- Publish to npm for `bunx agentboard` (no-clone install)
 - Richer board interactions
 
 PRs welcome.
