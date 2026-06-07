@@ -1,0 +1,44 @@
+# dependencies (bun install)
+node_modules
+
+# build output
+out
+dist
+*.tgz
+
+# logs
+logs
+*.log
+
+# caches
+.cache
+*.tsbuildinfo
+
+# editors
+.idea
+.vscode
+
+# macOS Finder
+.DS_Store
+
+# agentBoard: never commit user data or local-only state
+# (the SQLite DB lives in ~/.agentboard, but ignore any local copies too)
+*.db
+*.db-shm
+*.db-wal
+
+# Built MCP wrapper output (rebuilt by install.sh / `bun run build-mcp`)
+mcp/dist/
+
+# tmp / scratch
+*.bak
+*.tmp
+.scratch/
+
+# dotenv
+.env
+.env*.local
+
+# local agent tooling (Claude Code preview config, gstack state)
+.claude/
+.gstack/
